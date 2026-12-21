@@ -2,6 +2,7 @@ export {
   FilesError,
   copy,
   createFilesClient,
+  createUploadToken,
   del,
   getSignedUrl,
   head,
@@ -17,5 +18,15 @@ export type {
   ListResult,
   Options,
   PutBody,
-  PutOptions
+  PutOptions,
+  UploadToken,
+  UploadTokenOptions
 } from './files.js'
+export { handleUpload, verifyCallback } from './handle_upload.js'
+export type {
+  GenerateUploadTokenEvent,
+  HandleUploadBody,
+  HandleUploadOptions,
+  HandleUploadResult,
+  UploadCompletedEvent
+} from './handle_upload.js'
