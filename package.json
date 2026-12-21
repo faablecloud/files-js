@@ -1,0 +1,49 @@
+{
+  "name": "@faable/files",
+  "version": "0.0.0-dev",
+  "description": "Faable Files: store your app's files — uploads, public URLs through a CDN, and signed URLs for private ones",
+  "author": "Marc Pomar <marc@faable.com>",
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://github.com/faablecloud/files-js#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/faablecloud/files-js.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": "./dist/server-only.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "./dist/server-only.js"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"*.md\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"*.md\""
+  },
+  "devDependencies": {
+    "@trivago/prettier-plugin-sort-imports": "^6.0.2",
+    "@types/node": "^26.6.6",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.1"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "branches": [{ "name": "main", "channel": "latest" }],
+  "repositoryUrl": "https://x-access-token:${GITHUB_TOKEN}@github.com/faablecloud/files-js.git",
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    "@semantic-release/npm",
+    "@semantic-release/github"
+  ]
+}

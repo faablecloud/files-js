@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.x"
+      - run: npm ci
+      - run: npm run typecheck
+      # Before the tests: some of them are about what gets published.
+      - run: npm run build
+      - run: npm test
+      - run: npm run format:check
