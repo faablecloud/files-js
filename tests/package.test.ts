@@ -25,6 +25,15 @@ test('the store token cannot end up in a browser', async () => {
   ).rejects.toThrow()
 })
 
+test('the browser half bundles for a browser, with nothing of the server', async () => {
+  const out = await bundle(
+    `import { upload } from '@faable/files/client'; console.log(upload)`
+  )
+  const code = (out as { output: { code: string }[] }[])[0]!.output[0]!.code
+  expect(code).toContain('files.generate-upload-token')
+  expect(code).not.toMatch(/node:crypto|FAABLE_FILES_TOKEN|createHmac/)
+})
+
 test('plain Node loads it, with nothing to install', () => {
   const out = execFileSync(
     'node',
@@ -36,7 +45,7 @@ test('plain Node loads it, with nothing to install', () => {
     { encoding: 'utf8' }
   )
   expect(out.trim()).toBe(
-    'FilesError,copy,createFilesClient,del,getSignedUrl,head,list,pathnameOf,put'
+    'FilesError,copy,createFilesClient,createUploadToken,del,getSignedUrl,handleUpload,head,list,pathnameOf,put,verifyCallback'
   )
   const pkg = JSON.parse(
     execFileSync('cat', ['package.json'], { encoding: 'utf8' })

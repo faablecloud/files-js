@@ -3,26 +3,18 @@
  * from there is changing the import. Every call takes the store's token
  * from `FAABLE_FILES_TOKEN`, or from `{ token }`.
  */
+import {
+  type Access,
+  type FileInfo,
+  FilesError,
+  type PutBody,
+  type Wire,
+  contentTypeOf,
+  fromWire
+} from './common.js'
 
-export type Access = 'public' | 'private'
-
-/** A file as Faable Files keeps it. */
-export type FileInfo = {
-  /**
-   * Where a public file is served, through the CDN. `null` for a private
-   * one: read it through {@link getSignedUrl}.
-   */
-  url: string | null
-  pathname: string
-  access: Access
-  /** Bytes. */
-  size: number
-  contentType: string
-  cacheControl: string
-  /** Hex SHA-256 of the bytes; also the file's ETag. */
-  sha256: string
-  uploadedAt: Date
-}
+export { FilesError, contentTypeOf, fromWire }
+export type { Access, FileInfo, PutBody, Wire }
 
 export type Options = {
   /** The store's token. Default: `process.env.FAABLE_FILES_TOKEN`. */
@@ -32,15 +24,6 @@ export type Options = {
   fetch?: typeof fetch
   signal?: AbortSignal
 }
-
-export type PutBody =
-  | string
-  | ArrayBuffer
-  | ArrayBufferView
-  | Blob
-  | ReadableStream<Uint8Array>
-  // A Node stream (fs.createReadStream, a request) is one of these.
-  | AsyncIterable<Uint8Array>
 
 export type PutOptions = Options & {
   /** Required, as in `@vercel/blob`: a public file is served to anyone. */
@@ -58,6 +41,33 @@ export type PutOptions = Options & {
   cacheControlMaxAge?: number
 }
 
+export type UploadTokenOptions = Options & {
+  /** Default: `'private'`. */
+  access?: Access
+  /** Bytes. Default and most: 25 MB. */
+  maximumSizeInBytes?: number
+  /** `image/webp` or `image/*`. Default: any type. */
+  allowedContentTypes?: string[]
+  /** When the token stops working, in ms since the epoch. Default: 10 min. */
+  validUntil?: number
+  addRandomSuffix?: boolean
+  allowOverwrite?: boolean
+  cacheControlMaxAge?: number
+  /** Where Faable Files POSTs once the file is stored. https only. */
+  callbackUrl?: string
+  /** Handed back to the callback as it was given. Up to 1 KB. */
+  tokenPayload?: string
+}
+
+export type UploadToken = {
+  /** For the browser: it PUTs one file with it, once. */
+  token: string
+  /** Where the browser PUTs the file. */
+  uploadUrl: string
+  pathname: string
+  expiresAt: Date
+}
+
 export type ListOptions = Options & {
   prefix?: string
   /** At most 1000, the default. */
@@ -72,30 +82,11 @@ export type ListResult = {
   hasMore: boolean
 }
 
-/**
- * What the service answered other than a success. `code` is stable:
- * `not_found`, `already_exists`, `quota_exceeded`, `too_large`,
- * `not_available` (the project is not in the beta), `invalid_token`,
- * `read_only_token`, `invalid_pathname`, `rate_limited`, `invalid_request`;
- * `network_error` when the service could not be reached.
- */
-export class FilesError extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly status?: number,
-    options?: { cause?: unknown }
-  ) {
-    super(message, options)
-    this.name = 'FilesError'
-  }
-}
-
 const DEFAULT_URL = 'https://files.faable.com'
 const TOKEN_RE = /^fft_([0-9a-f]{24})_[\w-]{43}$/
 const MAX_DELETE = 100
 
-const env = (name: string): string | undefined =>
+export const env = (name: string): string | undefined =>
   (globalThis as { process?: { env?: Record<string, string | undefined> } })
     .process?.env?.[name]
 
@@ -113,66 +104,6 @@ export const pathnameOf = (target: string): string => {
   )
   return path.slice(1).split('/').map(decodeURIComponent).join('/')
 }
-
-const TYPES: Record<string, string> = {
-  avif: 'image/avif',
-  gif: 'image/gif',
-  ico: 'image/x-icon',
-  jpeg: 'image/jpeg',
-  jpg: 'image/jpeg',
-  png: 'image/png',
-  svg: 'image/svg+xml',
-  webp: 'image/webp',
-  mp3: 'audio/mpeg',
-  ogg: 'audio/ogg',
-  wav: 'audio/wav',
-  m4a: 'audio/mp4',
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mov: 'video/quicktime',
-  pdf: 'application/pdf',
-  json: 'application/json',
-  zip: 'application/zip',
-  csv: 'text/csv',
-  txt: 'text/plain',
-  md: 'text/markdown',
-  html: 'text/html',
-  css: 'text/css',
-  js: 'text/javascript',
-  xml: 'application/xml',
-  woff2: 'font/woff2'
-}
-
-const contentTypeOf = (pathname: string, body: PutBody): string => {
-  const ext = /\.([a-z0-9]+)$/i.exec(pathname)?.[1]?.toLowerCase()
-  if (ext && TYPES[ext]) return TYPES[ext]
-  if (typeof Blob !== 'undefined' && body instanceof Blob && body.type) {
-    return body.type
-  }
-  return 'application/octet-stream'
-}
-
-type Wire = {
-  url: string | null
-  pathname: string
-  access: Access
-  size: number
-  content_type: string
-  cache_control: string
-  sha256: string
-  uploaded_at: string
-}
-
-const fromWire = (o: Wire): FileInfo => ({
-  url: o.url,
-  pathname: o.pathname,
-  access: o.access,
-  size: o.size,
-  contentType: o.content_type,
-  cacheControl: o.cache_control,
-  sha256: o.sha256,
-  uploadedAt: new Date(o.uploaded_at)
-})
 
 const isStream = (b: PutBody): boolean =>
   typeof b === 'object' &&
@@ -412,6 +343,55 @@ export const createFilesClient = (options: Options = {}) => {
         true
       )
       return { url: r.url, expiresAt: new Date(r.expires_at) }
+    },
+
+    /**
+     * A token for a browser to upload one file, as `@faable/files/client`
+     * does through {@link handleUpload}. It works once, for that pathname,
+     * until `validUntil`, and dies with the store token that asked for it.
+     */
+    createUploadToken: async (
+      pathname: string,
+      o: UploadTokenOptions = {}
+    ): Promise<UploadToken> => {
+      const body: Record<string, unknown> = { pathname }
+      if (o.access) body.access = o.access
+      if (o.maximumSizeInBytes !== undefined) {
+        body.max_size = o.maximumSizeInBytes
+      }
+      if (o.allowedContentTypes) body.content_types = o.allowedContentTypes
+      if (o.validUntil !== undefined) {
+        body.expires_in = Math.max(
+          1,
+          Math.ceil((o.validUntil - Date.now()) / 1000)
+        )
+      }
+      if (o.addRandomSuffix !== undefined) {
+        body.add_random_suffix = o.addRandomSuffix
+      }
+      if (o.allowOverwrite !== undefined) {
+        body.allow_overwrite = o.allowOverwrite
+      }
+      if (o.cacheControlMaxAge !== undefined) {
+        body.cache_control_max_age = o.cacheControlMaxAge
+      }
+      if (o.callbackUrl) body.callback_url = o.callbackUrl
+      if (o.tokenPayload !== undefined) body.token_payload = o.tokenPayload
+      const r = await call<{
+        token: string
+        upload_url: string
+        pathname: string
+        expires_at: string
+      }>(o, 'POST', '/upload-tokens', {
+        body: JSON.stringify(body),
+        headers: { 'content-type': 'application/json' }
+      })
+      return {
+        token: r.token,
+        uploadUrl: r.upload_url,
+        pathname: r.pathname,
+        expiresAt: new Date(r.expires_at)
+      }
     }
   }
 }
@@ -425,3 +405,4 @@ export const list = shared.list
 export const head = shared.head
 export const copy = shared.copy
 export const getSignedUrl = shared.getSignedUrl
+export const createUploadToken = shared.createUploadToken

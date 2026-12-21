@@ -10,7 +10,8 @@ npm install @faable/files
 
 It has no dependencies and runs on Node 22+ and other server runtimes with
 `fetch`. It is for servers only: it uses your store's token, which must never
-reach a browser (a browser bundle that imports it fails to build).
+reach a browser (a browser bundle that imports it fails to build). Browsers
+upload through `@faable/files/client`, below.
 
 ## Set up
 
@@ -74,6 +75,58 @@ while (page.hasMore)
 await copy(file.url, 'archive/configuration.webp') // no bytes move
 await del([file.url, 'archive/configuration.webp'])
 ```
+
+## Uploads from a browser
+
+The browser never gets your store token. It asks a route of your app for a token
+that uploads one file, once, and sends the file straight to Faable Files with
+it, up to 25 MB.
+
+```ts
+// In the browser
+import { upload } from '@faable/files/client'
+
+const file = await upload('avatars/me.webp', input.files[0], {
+  access: 'public',
+  handleUploadUrl: '/api/avatar/upload'
+})
+```
+
+```ts
+// Your route: a web Request handler (Next.js, Hono…) or any framework
+import { handleUpload } from '@faable/files'
+
+export async function POST(request: Request) {
+  const body = await request.json()
+  const result = await handleUpload({
+    body,
+    request,
+    onBeforeGenerateToken: async (pathname, clientPayload) => {
+      // Check who is asking: throw to refuse.
+      return {
+        allowedContentTypes: ['image/webp', 'image/png'],
+        maximumSizeInBytes: 5_000_000,
+        tokenPayload: JSON.stringify({ userId: 'u_1' })
+      }
+    },
+    onUploadCompleted: async ({ blob, tokenPayload }) => {
+      // Faable Files calls this route once the file is stored.
+    }
+  })
+  return Response.json(result)
+}
+```
+
+`onBeforeGenerateToken` can also set `access`, `addRandomSuffix`,
+`allowOverwrite`, `cacheControlMaxAge`, `validUntil` (10 minutes by default, an
+hour at most) and `callbackUrl`. The token is for that pathname only, works once
+and is void as soon as the store token that asked for it is revoked.
+
+`onUploadCompleted` runs when Faable Files calls your route back, signed with
+your store token (`handleUpload` checks it, as `verifyCallback` does). The URL
+is the request's when it is absolute (a web `Request`); with Express, pass
+`callbackUrl`. It has to be https on a public host, so it is not called in local
+development.
 
 ## Errors
 
